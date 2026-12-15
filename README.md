@@ -54,13 +54,21 @@ MediaPipe Hand Landmarker (WebAssembly)  ─►  21 landmarks × 2 hands
 
 ## The model
 
-Logistic Regression on 91 hand-shape features, trained on 26,000 samples of the ASL alphabet, plus a mirrored copy
-(so both hands work) and 2 randomly rotated copies of each (so tilted hands work).
+Logistic Regression on 91 hand-shape features. Training data: 31,200 samples of the ASL alphabet from 2 people
+(the original 26,000-sample dataset plus one recorder session), each with a mirrored copy (so both hands work)
+and 2 randomly rotated copies (so tilted hands work).
 
-- **Honest accuracy: 97.9%** (98.1% without augmentation), measured with `StratifiedGroupKFold` over contiguous video segments, so no
-  test frame is ever a neighbour of a training frame. A random split would report about 99.3%, which is
-  inflated because neighbouring video frames are near-duplicates.
-- **13 KB** of weights. Prediction takes microseconds, so it runs on any laptop.
+| Test | Accuracy | What it means |
+|---|---|---|
+| **Leave-one-person-out (2 people)** | **69.4%** | Trained without a person, tested on them. The honest number for a new user. |
+| Same person, unseen video segments | 97.9% | Only says it works for the person who recorded the data. |
+| Random 80/20 split | ~99.3% | Inflated: neighbouring video frames are near-duplicates. Do not quote. |
+
+The first new recording showed why the per-person test matters: the old one-person model scored 73.7% on the new
+person, with J and Z at 0% (that person held a different still pose for the motion letters) and R/U, M/N/T and A/S
+often confused. Every extra person recorded makes the leave-one-person-out number more meaningful, and higher.
+
+The weights are **13 KB**. Prediction takes microseconds, so it runs on any laptop.
 
 ## Run locally
 

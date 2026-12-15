@@ -134,14 +134,14 @@
     </ol>
 
     <div class="facts">
-      <div class="fact"><span class="fact-num" id="acc">97.9%</span><span>honest accuracy, measured so that no test frame sits next to a training frame</span></div>
-      <div class="fact"><span class="fact-num">26,000</span><span>training samples of the ASL alphabet, plus mirrored and rotated copies so both hands and tilted hands work</span></div>
+      <div class="fact"><span class="fact-num" id="acc">69.4%</span><span>accuracy on a person the model never trained on (leave-one-person-out). More people recording will raise it.</span></div>
+      <div class="fact"><span class="fact-num">31,200</span><span>training samples from 2 people, plus mirrored and rotated copies so both hands and tilted hands work</span></div>
       <div class="fact"><span class="fact-num">0</span><span>bytes of video sent to any server</span></div>
     </div>
 
     <h3>Known limitations</h3>
     <ul class="limits">
-      <li>The training data comes from <b>one person</b>, so accuracy for other people, hands and lighting is not yet measured.</li>
+      <li>The training data comes from only <b>two people</b> so far. Help improve it on the <a href="record.html">recorder page</a>.</li>
       <li><b>J and Z</b> are moving letters in real ASL. A single-frame model only sees a still version of them.</li>
       <li><b>G and Q</b> share a handshape and are the most often confused pair.</li>
       <li>This is <b>fingerspelling only</b>, letter by letter. Word-level signs need a model that reads sequences of frames.</li>
