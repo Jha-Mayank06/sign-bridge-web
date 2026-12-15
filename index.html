@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign Bridge: fingerspelling to text and speech</title>
+  <meta name="description" content="Sign Bridge turns sign-language fingerspelling into text and speech in real time, right in your browser. Your camera video never leaves your device.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤟</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🤟</span>
+      <div>
+        <h1>Sign Bridge</h1>
+        <p>Fingerspelling to text and speech, in your browser</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="badge">SIH 2026 · Smart Education</span>
+      <a class="badge badge-link" href="#how">How it works</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: camera -->
+    <section class="camera-card" aria-label="Camera">
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="960" height="540" aria-label="Camera view with hand tracking"></canvas>
+        <video id="video" playsinline muted></video>
+
+        <div class="start-overlay" id="start-overlay">
+          <div class="start-box">
+            <div class="start-icon" aria-hidden="true">📷</div>
+            <h2>Start the camera</h2>
+            <p>Sit about an arm's length away with both hands in view. Your <b>left hand</b> spells letters and your <b>right hand</b> types spaces, punctuation and deletes.</p>
+            <button class="btn btn-primary btn-large" id="start-btn" disabled>Loading model…</button>
+            <p class="privacy">🔒 Everything runs on your device. No video is uploaded anywhere.</p>
+            <p class="start-error" id="start-error" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="hand-tag hand-tag-left" id="tag-left">Letters</div>
+        <div class="hand-tag hand-tag-right" id="tag-right">Commands</div>
+      </div>
+
+      <div class="camera-bar">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Loading…</span>
+        <span class="spacer"></span>
+        <span class="muted" id="fps">— fps</span>
+        <button class="btn btn-ghost btn-small" id="swap-btn" title="Swap hands (H)">⇄ Swap hands</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: panel -->
+    <aside class="panel" aria-label="Recognition panel">
+      <div class="card letter-card">
+        <div class="card-head">
+          <h3>Letter hand</h3>
+          <span class="muted" id="left-state">not in view</span>
+        </div>
+        <div class="letter-row">
+          <div class="vote-ring" id="vote-ring" style="--p: 0">
+            <span class="big-letter" id="big-letter">–</span>
+          </div>
+          <div class="letter-meta">
+            <div class="meta-label">Confidence</div>
+            <div class="bar"><div class="bar-fill" id="conf-fill"></div></div>
+            <div class="meta-value" id="conf-text">0%</div>
+            <div class="meta-hint">The ring fills as frames agree. At 7 of 10 the letter is typed.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card command-card">
+        <div class="card-head">
+          <h3>Command hand</h3>
+          <span class="command-pill" id="command-pill">NONE</span>
+        </div>
+      </div>
+
+      <div class="card sentence-card">
+        <div class="card-head">
+          <h3>Sentence</h3>
+          <span class="flash" id="flash" aria-live="polite"></span>
+        </div>
+        <div class="sentence" id="sentence" aria-live="polite"><span class="placeholder">Your words appear here…</span></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="speak-btn" title="Speak (T)">🔊 Speak</button>
+          <button class="btn" id="stop-btn" title="Stop speaking (S)">■ Stop</button>
+          <button class="btn" id="space-btn" title="Space (Space bar)">␣ Space</button>
+          <button class="btn" id="back-btn" title="Backspace (B)">⌫</button>
+          <button class="btn" id="clear-btn" title="Clear (C)">Clear</button>
+          <button class="btn" id="copy-btn" title="Copy text">Copy</button>
+        </div>
+      </div>
+
+      <div class="card suggest-card" id="suggest-card">
+        <div class="card-head">
+          <h3>Word suggestions</h3>
+          <span class="muted" id="suggest-hint">thumbs up 👍 to show</span>
+        </div>
+        <div class="chips" id="chips"></div>
+      </div>
+
+      <div class="card guide-card">
+        <div class="card-head"><h3>Gesture guide</h3></div>
+        <ul class="guide">
+          <li><span class="g-icon">🖐️</span><span>Open palm</span><b>Space</b></li>
+          <li><span class="g-icon">✊</span><span>Fist</span><b>Delete</b></li>
+          <li><span class="g-icon g-num">1</span><span>Index finger</span><b>.</b></li>
+          <li><span class="g-icon g-num">2</span><span>Index + middle</span><b>,</b></li>
+          <li><span class="g-icon g-num">3</span><span>Index + middle + ring</span><b>?</b></li>
+          <li><span class="g-icon">👍</span><span>Thumbs up</span><b>Suggestions</b></li>
+        </ul>
+        <p class="guide-note">With suggestions showing, hold up 1, 2 or 3 fingers to pick a word. To type the same letter twice, move your left hand out of view and back.</p>
+        <p class="guide-note keys">Keys: <kbd>T</kbd> speak · <kbd>S</kbd> stop · <kbd>B</kbd> backspace · <kbd>C</kbd> clear · <kbd>H</kbd> swap hands · <kbd>Space</kbd> space</p>
+      </div>
+    </aside>
+  </main>
+
+  <section class="about" id="how">
+    <h2>How it works</h2>
+    <ol class="pipeline">
+      <li><b>Camera</b><span>Your webcam, mirrored like a selfie.</span></li>
+      <li><b>Hand tracking</b><span>Google MediaPipe finds 21 points on each hand.</span></li>
+      <li><b>Features</b><span>91 numbers describe the hand's shape: positions, finger distances and joint angles.</span></li>
+      <li><b>Classifier</b><span>A Logistic Regression model picks the letter A–Z.</span></li>
+      <li><b>Voting</b><span>7 of the last 10 frames must agree before a letter is typed.</span></li>
+      <li><b>Speech</b><span>Your browser's voice reads the sentence aloud.</span></li>
+    </ol>
+
+    <div class="facts">
+      <div class="fact"><span class="fact-num" id="acc">98.1%</span><span>honest accuracy, measured so that no test frame sits next to a training frame</span></div>
+      <div class="fact"><span class="fact-num">26,000</span><span>training samples of the ASL alphabet</span></div>
+      <div class="fact"><span class="fact-num">0</span><span>bytes of video sent to any server</span></div>
+    </div>
+
+    <h3>Known limitations</h3>
+    <ul class="limits">
+      <li>The training data comes from <b>one person</b>, so accuracy for other people, hands and lighting is not yet measured.</li>
+      <li><b>J and Z</b> are moving letters in real ASL. A single-frame model only sees a still version of them.</li>
+      <li><b>G and Q</b> share a handshape and are the most often confused pair.</li>
+      <li>This is <b>fingerspelling only</b>, letter by letter. Word-level signs need a model that reads sequences of frames.</li>
+    </ul>
+
+    <p class="credits">Built for Smart India Hackathon 2026 by the Sign Bridge team. Browser version by <a href="https://github.com/Jha-Mayank06">Mayank Jha</a>.</p>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

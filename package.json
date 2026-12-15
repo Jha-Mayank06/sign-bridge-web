@@ -1,0 +1,11 @@
+{
+  "name": "sign-bridge-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sign Bridge in the browser: fingerspelling to text and speech",
+  "scripts": {
+    "test": "node tools/test_features.mjs && node tools/test_engine.mjs",
+    "serve": "python -m http.server 8000"
+  }
+}
