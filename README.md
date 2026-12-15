@@ -45,15 +45,19 @@ MediaPipe Hand Landmarker (WebAssembly)  ─►  21 landmarks × 2 hands
 | `model/words.json` | Word list for suggestions |
 | `model/hand_landmarker.task` | Google's MediaPipe hand model |
 | `vendor/mediapipe/` | MediaPipe Tasks Vision 1.4.0 (served locally, no CDN) |
-| `tools/export_model.py` | Retrains the model in Python and writes `model.json` |
+| `record.html`, `js/record.js`, `css/record.css` | The recorder: collect new training data in the browser |
+| `js/vision.js` | Camera, mirroring, 16:9 crop and hand tracking, shared by the app and the recorder |
+| `js/alphabet.js` | Handshape descriptions for A–Z |
+| `tools/export_model.py` | Retrains the model in Python (with optional mirroring and rotation) and writes `model.json` |
 | `tools/test_features.mjs` | Proves the JS features and probabilities match Python |
 | `tools/test_engine.mjs` | Simulates hands to check the typing rules |
 
 ## The model
 
-Logistic Regression on 91 hand-shape features, trained on 26,000 samples of the ASL alphabet.
+Logistic Regression on 91 hand-shape features, trained on 26,000 samples of the ASL alphabet, plus a mirrored copy
+(so both hands work) and 2 randomly rotated copies of each (so tilted hands work).
 
-- **Honest accuracy: 98.1%**, measured with `StratifiedGroupKFold` over contiguous video segments, so no
+- **Honest accuracy: 97.9%** (98.1% without augmentation), measured with `StratifiedGroupKFold` over contiguous video segments, so no
   test frame is ever a neighbour of a training frame. A random split would report about 99.3%, which is
   inflated because neighbouring video frames are near-duplicates.
 - **13 KB** of weights. Prediction takes microseconds, so it runs on any laptop.
@@ -78,14 +82,34 @@ npm test
 (max difference about 3e-6). `test_engine.mjs` simulates hands: holding a letter types it once, palm adds a
 space, fist deletes, thumbs up shows suggestions, one finger picks the first one.
 
+## Collecting more data (Record mode)
+
+Open **`/record.html`** (linked as "Help train it" on the main page).
+
+1. Enter your name, pick the hand to record and how many frames per letter (200 is recommended).
+2. Start the camera. For each letter you get a 3-second countdown, then the bar fills while you hold the shape.
+   Small prompts ask you to tilt, move closer or further, so the data has variety.
+3. Use **Redo letter** if you made the wrong shape. Progress is saved in the browser, so a refresh does not lose it.
+4. Click **Download CSV**. The file has exactly the columns of `landmark_dataset.csv`
+   (`label, subject_id, session_id, hand, landmark_space, captured_at, lm0_x … lm20_z`).
+
+The recorder uses the same camera code as the app (`js/vision.js`), so recorded data matches what the app sees.
+
 ## Retraining
 
-Run this inside the original Python project (it needs `dataset.py`, `features.py` and
-`landmark_dataset.csv`):
+Put the downloaded CSVs in a `recordings` folder inside the original Python project, then run:
 
 ```
-py -3.14 export_model.py path\to\Sign-Bridge-Web\model\model.json
+py -3.14 export_model.py "path\to\Sign Bridge Web\model\model.json" --extra "recordings\*.csv" --mirror --augment 2
 ```
+
+- `--extra` adds the recordings to `landmark_dataset.csv` for training (that file is not changed).
+- `--mirror` also trains on a mirrored copy, so one recording teaches both hands.
+- `--augment 2` adds 2 slightly rotated copies of every sample, for angle tolerance.
+
+With two or more people in the data, accuracy is measured **leave-one-person-out**: the model is trained without
+one person and tested on them. That is the number to quote. Mirroring and rotations only touch the training part
+of each split, so they cannot inflate the score. Then run `npm test` and push.
 
 ## Known limitations
 

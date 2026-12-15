@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign Bridge: record training data</title>
+  <meta name="description" content="Record new hand samples for the Sign Bridge model, letter by letter, and download them as a CSV.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤟</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/record.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🤟</span>
+      <div>
+        <h1>Sign Bridge · Recorder</h1>
+        <p>Record your hand, letter by letter, to make the model better</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <a class="badge badge-link" href="index.html">← Back to the app</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: camera -->
+    <section class="camera-card" aria-label="Camera">
+      <div class="stage">
+        <canvas id="canvas" width="960" height="540" aria-label="Camera view with hand tracking"></canvas>
+        <video id="video" playsinline muted></video>
+
+        <div class="start-overlay" id="start-overlay">
+          <div class="start-box">
+            <div class="start-icon" aria-hidden="true">🎥</div>
+            <h2>Help train Sign Bridge</h2>
+            <p>Fill in your name on the right, then start the camera. You will see one letter at a time. Make the handshape and hold it while the bar fills.</p>
+            <p class="privacy">🔒 Recordings stay in this browser until you download them. Nothing is uploaded.</p>
+          </div>
+        </div>
+
+        <div class="countdown" id="countdown" aria-live="assertive"></div>
+        <div class="target-letter" id="target-overlay"></div>
+      </div>
+
+      <div class="camera-bar">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Loading hand tracker…</span>
+        <span class="spacer"></span>
+        <span class="muted" id="fps">— fps</span>
+      </div>
+    </section>
+
+    <!-- RIGHT: panel -->
+    <aside class="panel" aria-label="Recorder controls">
+
+      <!-- 1. setup -->
+      <div class="card" id="setup-card">
+        <div class="card-head"><h3>1 · About you</h3></div>
+        <form class="form" id="setup-form">
+          <label>Your name
+            <input id="name" type="text" placeholder="e.g. mayank" maxlength="30" required autocomplete="off">
+          </label>
+          <div class="row">
+            <label>Hand to record
+              <select id="hand">
+                <option value="left">Left hand</option>
+                <option value="right">Right hand</option>
+              </select>
+            </label>
+            <label>Frames per letter
+              <select id="frames">
+                <option value="100">100 (quick)</option>
+                <option value="200" selected>200 (recommended)</option>
+                <option value="300">300</option>
+              </select>
+            </label>
+          </div>
+          <label>Letters
+            <input id="letters" type="text" value="ABCDEFGHIJKLMNOPQRSTUVWXYZ" autocomplete="off">
+            <span class="hint">Remove letters to record only some, e.g. <code>GQMNST</code>.</span>
+          </label>
+          <button class="btn btn-primary btn-large" id="begin-btn" type="submit" disabled>Start camera and begin</button>
+          <p class="start-error" id="setup-error" role="alert"></p>
+        </form>
+      </div>
+
+      <!-- 2. recording -->
+      <div class="card hidden" id="rec-card">
+        <div class="card-head">
+          <h3>2 · Recording</h3>
+          <span class="muted" id="rec-step">Letter 1 of 26</span>
+        </div>
+        <div class="rec-target">
+          <div class="rec-letter" id="rec-letter">A</div>
+          <p class="rec-shape" id="rec-shape"></p>
+        </div>
+        <div class="rec-state" id="rec-state">Get ready…</div>
+        <div class="bar rec-bar"><div class="bar-fill" id="rec-fill"></div></div>
+        <div class="rec-meta">
+          <span id="rec-count">0 / 200</span>
+          <span class="rec-tip" id="rec-tip"></span>
+        </div>
+        <div class="actions">
+          <button class="btn" id="pause-btn" title="Pause (P)">⏸ Pause</button>
+          <button class="btn" id="redo-btn" title="Redo this letter (R)">↺ Redo letter</button>
+          <button class="btn" id="skip-btn" title="Skip this letter (N)">Skip ›</button>
+        </div>
+      </div>
+
+      <!-- progress -->
+      <div class="card">
+        <div class="card-head">
+          <h3>Progress</h3>
+          <span class="muted" id="total-rows">0 samples</span>
+        </div>
+        <div class="letter-grid" id="letter-grid"></div>
+      </div>
+
+      <!-- 3. download -->
+      <div class="card">
+        <div class="card-head"><h3>3 · Download</h3></div>
+        <p class="muted">Saves a CSV in the same format as <code>landmark_dataset.csv</code>. Send it to whoever trains the model.</p>
+        <div class="actions">
+          <button class="btn btn-primary" id="download-btn" disabled>⬇ Download CSV</button>
+          <button class="btn" id="discard-btn" disabled>Discard recording</button>
+        </div>
+        <p class="hint" id="saved-note"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Tips for good data</h3></div>
+        <ul class="tips">
+          <li>Only the chosen hand counts. Keep the other hand out of view.</li>
+          <li>Follow the small prompts (tilt, closer, further). Variety is what the model needs.</li>
+          <li>Record again later in different light or another room, as a new session.</li>
+          <li>If you make the wrong shape, press <b>Redo letter</b>.</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="js/record.js"></script>
+</body>
+</html>
