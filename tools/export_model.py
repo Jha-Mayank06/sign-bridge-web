@@ -1,10 +1,10 @@
 """
-Sign Bridge Web - train Logistic Regression and export it for the browser.
+Sign Bridge Web - train the letter model and export it for the browser.
 
 Run it from the original Sign Bridge folder (it needs dataset.py,
 features.py and landmark_dataset.csv next to it):
 
-    py -3.14 export_model.py OUT.json [--extra "recordings/*.csv"] [--mirror] [--augment N]
+    py -3.14 export_model.py OUT.json [--extra "recordings/*.csv"] [--mirror] [--augment N] [--model lr|mlp]
 
     OUT.json     where to write the model, e.g.
                  "C:\\PROJECTS\\CODE\\Sign Bridge Web\\model\\model.json"
@@ -12,6 +12,8 @@ features.py and landmark_dataset.csv next to it):
                  landmark_dataset.csv for training; that file is not changed.
     --mirror     also train on a left-right mirrored copy of every sample,
                  so one recording teaches both the left and the right hand.
+    --model      lr  = Logistic Regression (default, 13 KB)
+                 mlp = neural network 256-128, the original app's model
     --augment N  add N slightly rotated copies of every training sample
                  (tilt up to 20 degrees, turn up to 25 degrees), so the
                  model copes with hands held at an angle. 2 or 3 is plenty.
@@ -45,6 +47,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -55,7 +58,14 @@ VERSION = "v1"
 SEED = 42
 
 
+MODEL = "lr"  # set from --model
+
+
 def build():
+    if MODEL == "mlp":
+        # The same network as the original train_model.py (MLP_256_128).
+        return make_pipeline(StandardScaler(), MLPClassifier(
+            hidden_layer_sizes=(256, 128), max_iter=400, early_stopping=True, random_state=SEED))
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000, C=1.0))
 
 
@@ -142,7 +152,11 @@ def main():
     ap.add_argument("--extra", action="append", default=[], help='e.g. "recordings/*.csv" (repeatable)')
     ap.add_argument("--mirror", action="store_true")
     ap.add_argument("--augment", type=int, default=0, metavar="N")
+    ap.add_argument("--model", choices=["lr", "mlp"], default="lr",
+                    help="lr = Logistic Regression (small, fast); mlp = neural network 256-128")
     args = ap.parse_args()
+    global MODEL
+    MODEL = args.model
     rng = np.random.default_rng(SEED)
 
     print("Loading data")
@@ -154,7 +168,7 @@ def main():
     n_groups = len(set(groups))
     n_splits = min(5, n_groups)
     print(f"rows {len(y):,}  subjects {df['subject_id'].nunique()}  groups {n_groups} ({mode})")
-    print(f"mirror {args.mirror}  rotations {args.augment}")
+    print(f"model {args.model}  mirror {args.mirror}  rotations {args.augment}")
 
     # ---- honest evaluation ----
     if mode == "subject":
@@ -202,7 +216,7 @@ def main():
         X_all, y_all = X, y
     model = build().fit(X_all, y_all)
     scaler = model.named_steps["standardscaler"]
-    lr = model.named_steps["logisticregression"]
+    clf = model.steps[-1][1]
 
     # 50 real (un-augmented) samples for the JS match test.
     idx = rng.choice(len(y), size=min(50, len(y)), replace=False)
@@ -218,15 +232,14 @@ def main():
         })
 
     out = {
-        "name": "LogisticRegression",
+        "name": "MLP_256_128" if MODEL == "mlp" else "LogisticRegression",
+        "type": MODEL,
         "feature_version": VERSION,
         "n_features": int(X.shape[1]),
         "feature_names": F.feature_names(VERSION),
-        "classes": [str(c) for c in lr.classes_],
+        "classes": [str(c) for c in clf.classes_],
         "mean": scaler.mean_.tolist(),
         "scale": scaler.scale_.tolist(),
-        "coef": lr.coef_.tolist(),
-        "intercept": lr.intercept_.tolist(),
         "accuracy_honest": acc,
         "eval_protocol": protocol,
         "per_letter_accuracy": per_letter,
@@ -237,6 +250,14 @@ def main():
         "trained_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "tests": tests,
     }
+    if MODEL == "mlp":
+        # layers[i] = {"W": inputs x outputs, "b": outputs}. ReLU between
+        # layers, softmax at the end (sklearn's MLPClassifier defaults).
+        out["layers"] = [{"W": np.round(W, 7).tolist(), "b": np.round(b, 7).tolist()}
+                         for W, b in zip(clf.coefs_, clf.intercepts_)]
+    else:
+        out["coef"] = clf.coef_.tolist()
+        out["intercept"] = clf.intercept_.tolist()
     with open(args.out, "w") as f:
         json.dump(out, f, separators=(",", ":"))
     print(f"wrote {args.out}")

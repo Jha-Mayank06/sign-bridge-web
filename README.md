@@ -19,7 +19,7 @@ webcam (mirrored, 16:9)
    ▼
 MediaPipe Hand Landmarker (WebAssembly)  ─►  21 landmarks × 2 hands
    │
-   ├── LEFT hand  ─► features.js (91 numbers) ─► Logistic Regression ─► letter + confidence
+   ├── LEFT hand  ─► features.js (91 numbers) ─► MLP 256-128 ─► letter + confidence
    │                                                    │
    │                                     7 of the last 10 frames must agree
    │
@@ -37,7 +37,7 @@ MediaPipe Hand Landmarker (WebAssembly)  ─►  21 landmarks × 2 hands
 | `index.html`, `css/style.css` | The split-screen page |
 | `js/app.js` | Camera, MediaPipe, drawing, buttons and keyboard shortcuts |
 | `js/features.js` | Landmarks → 91 features (port of `features.py`, set `v1`) |
-| `js/classifier.js` | Logistic Regression: scale → weights → softmax |
+| `js/classifier.js` | Runs the model: scale → dense layers (ReLU) → softmax. Supports the MLP and Logistic Regression |
 | `js/engine.js` | Voting, arming and text editing (port of the main loop in `main.py`) |
 | `js/gestures.js` | Right-hand command rules (port of `gesture_commands.py`) |
 | `js/suggest.js` | Prefix word suggestions from the 20,000 most common English words |
@@ -54,21 +54,30 @@ MediaPipe Hand Landmarker (WebAssembly)  ─►  21 landmarks × 2 hands
 
 ## The model
 
-Logistic Regression on 91 hand-shape features. Training data: 31,200 samples of the ASL alphabet from 2 people
-(the original 26,000-sample dataset plus one recorder session), each with a mirrored copy (so both hands work)
-and 2 randomly rotated copies (so tilted hands work).
+The original app's neural network, **MLP 256-128** (91 inputs → 256 → 128 → 26 letters, ReLU, softmax), on 91
+hand-shape features. Training data: 31,200 samples of the ASL alphabet from 2 people (the original 26,000-sample
+dataset plus one recorder session), each with a mirrored copy (so both hands work) and 2 randomly rotated copies
+(so tilted hands work).
 
-| Test | Accuracy | What it means |
-|---|---|---|
-| **Leave-one-person-out (2 people)** | **69.4%** | Trained without a person, tested on them. The honest number for a new user. |
-| Same person, unseen video segments | 97.9% | Only says it works for the person who recorded the data. |
-| Random 80/20 split | ~99.3% | Inflated: neighbouring video frames are near-duplicates. Do not quote. |
+Both model types were compared with the same honest test, leave-one-person-out over 2 people:
 
-The first new recording showed why the per-person test matters: the old one-person model scored 73.7% on the new
-person, with J and Z at 0% (that person held a different still pose for the motion letters) and R/U, M/N/T and A/S
-often confused. Every extra person recorded makes the leave-one-person-out number more meaningful, and higher.
+| Model | New person = Mayank | New person = original subject | **Overall** | Size |
+|---|---|---|---|---|
+| **MLP 256-128 (shipped)** | **76.3%** | **68.8%** | **70.1%** | ~1.5 MB |
+| Logistic Regression | 73.5% | 68.6% | 69.4% | 13 KB |
 
-The weights are **13 KB**. Prediction takes microseconds, so it runs on any laptop.
+| Test | What it means |
+|---|---|
+| **Leave-one-person-out** | Trained without a person, tested on them. The honest number for a new user. |
+| Same person, unseen video segments (~98%) | Only says it works for the person who recorded the data. |
+| Random 80/20 split (~99.3%) | Inflated: neighbouring video frames are near-duplicates. Do not quote. |
+
+The first new recording showed why the per-person test matters: the original one-person MLP scored 99.9% on its own
+data but 79.5% on a new person, with J, Q and Z at 0%. The code cannot fix that; only more people's data can.
+Every extra person recorded makes the leave-one-person-out number more meaningful, and higher.
+
+To train the MLP: add `--model mlp` to the `export_model.py` command (about 6 minutes). Without it you get
+Logistic Regression (about 4 minutes).
 
 ## Run locally
 
@@ -108,7 +117,7 @@ The recorder uses the same camera code as the app (`js/vision.js`), so recorded 
 Put the downloaded CSVs in a `recordings` folder inside the original Python project, then run:
 
 ```
-py -3.14 export_model.py "path\to\Sign Bridge Web\model\model.json" --extra "recordings\*.csv" --mirror --augment 2
+py -3.14 export_model.py "path\to\Sign Bridge Web\model\model.json" --extra "recordings\*.csv" --mirror --augment 2 --model mlp
 ```
 
 - `--extra` adds the recordings to `landmark_dataset.csv` for training (that file is not changed).

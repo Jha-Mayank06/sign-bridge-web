@@ -128,13 +128,13 @@
       <li><b>Camera</b><span>Your webcam, mirrored like a selfie.</span></li>
       <li><b>Hand tracking</b><span>Google MediaPipe finds 21 points on each hand.</span></li>
       <li><b>Features</b><span>91 numbers describe the hand's shape: positions, finger distances and joint angles.</span></li>
-      <li><b>Classifier</b><span>A Logistic Regression model picks the letter A–Z.</span></li>
+      <li><b>Classifier</b><span>A neural network (91 → 256 → 128 → 26) picks the letter A–Z.</span></li>
       <li><b>Voting</b><span>7 of the last 10 frames must agree before a letter is typed.</span></li>
       <li><b>Speech</b><span>Your browser's voice reads the sentence aloud.</span></li>
     </ol>
 
     <div class="facts">
-      <div class="fact"><span class="fact-num" id="acc">69.4%</span><span>accuracy on a person the model never trained on (leave-one-person-out). More people recording will raise it.</span></div>
+      <div class="fact"><span class="fact-num" id="acc">70.1%</span><span>accuracy on a person the model never trained on (leave-one-person-out). More people recording will raise it.</span></div>
       <div class="fact"><span class="fact-num">31,200</span><span>training samples from 2 people, plus mirrored and rotated copies so both hands and tilted hands work</span></div>
       <div class="fact"><span class="fact-num">0</span><span>bytes of video sent to any server</span></div>
     </div>

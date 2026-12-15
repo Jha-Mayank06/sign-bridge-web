@@ -1,25 +1,72 @@
 // Sign Bridge Web - the letter classifier.
 //
-// The model is scikit-learn's Logistic Regression behind a StandardScaler,
-// exported to model/model.json by tools/export_model.py. Running it is
-// three steps:
+// model/model.json is exported by tools/export_model.py and holds one of
+// two scikit-learn models, both behind a StandardScaler:
 //
+//   "mlp"  the original app's neural network (MLP_256_128):
+//            91 inputs -> 256 neurons (ReLU) -> 128 neurons (ReLU) -> 26 letters
+//   "lr"   Logistic Regression: 91 inputs -> 26 letters
+//
+// Running either one:
 //   1. scale     z[i] = (x[i] - mean[i]) / scale[i]
-//   2. score     logit[k] = intercept[k] + sum_i coef[k][i] * z[i]
-//   3. softmax   p[k] = exp(logit[k]) / sum_j exp(logit[j])
+//   2. layers    h = W . z + b   (ReLU in between for the MLP)
+//   3. softmax   p[k] = exp(score[k]) / sum_j exp(score[j])
 //
-// That is exactly what sklearn's predict_proba does for this model.
+// That is exactly what sklearn's predict_proba does for these models.
+
+// One dense layer: out[j] = b[j] + sum_i input[i] * W[i][j].
+// W is stored as inputs x outputs, the way sklearn keeps coefs_.
+function dense(input, W, b, relu) {
+  const nOut = b.length;
+  const out = new Float64Array(nOut);
+  for (let j = 0; j < nOut; j++) out[j] = b[j];
+  for (let i = 0; i < input.length; i++) {
+    const x = input[i];
+    if (x === 0) continue; // ReLU makes many inputs exactly zero
+    const row = W[i];
+    for (let j = 0; j < nOut; j++) out[j] += x * row[j];
+  }
+  if (relu) for (let j = 0; j < nOut; j++) if (out[j] < 0) out[j] = 0;
+  return out;
+}
+
+function softmax(scores) {
+  let max = -Infinity;
+  for (const s of scores) if (s > max) max = s;
+  let total = 0;
+  const p = new Float64Array(scores.length);
+  // Subtract the max before exp() so large scores cannot overflow.
+  for (let k = 0; k < scores.length; k++) { p[k] = Math.exp(scores[k] - max); total += p[k]; }
+  for (let k = 0; k < p.length; k++) p[k] /= total;
+  return p;
+}
 
 export class LetterClassifier {
   constructor(bundle) {
     this.bundle = bundle;
+    this.type = bundle.type || "lr";
+    this.name = bundle.name;
     this.classes = bundle.classes;
     this.mean = Float64Array.from(bundle.mean);
     this.scale = Float64Array.from(bundle.scale);
-    this.intercept = Float64Array.from(bundle.intercept);
-    this.coef = bundle.coef.map((row) => Float64Array.from(row));
     this.nFeatures = bundle.n_features;
     this.accuracy = bundle.accuracy_honest;
+
+    if (this.type === "mlp") {
+      this.layers = bundle.layers.map((l) => ({
+        W: l.W.map((row) => Float64Array.from(row)),
+        b: Float64Array.from(l.b),
+      }));
+    } else {
+      // Logistic Regression as a single layer: transpose coef (26 x 91)
+      // into inputs x outputs so the same dense() code runs it.
+      const coef = bundle.coef;
+      const W = [];
+      for (let i = 0; i < this.nFeatures; i++) {
+        W.push(Float64Array.from(coef.map((row) => row[i])));
+      }
+      this.layers = [{ W, b: Float64Array.from(bundle.intercept) }];
+    }
   }
 
   static async load(url) {
@@ -32,27 +79,13 @@ export class LetterClassifier {
     if (features.length !== this.nFeatures) {
       throw new Error(`expected ${this.nFeatures} features, got ${features.length}`);
     }
-    const z = new Float64Array(this.nFeatures);
-    for (let i = 0; i < this.nFeatures; i++) {
-      z[i] = (features[i] - this.mean[i]) / this.scale[i];
-    }
-    const logits = new Float64Array(this.classes.length);
-    let maxLogit = -Infinity;
-    for (let k = 0; k < this.classes.length; k++) {
-      const w = this.coef[k];
-      let s = this.intercept[k];
-      for (let i = 0; i < this.nFeatures; i++) s += w[i] * z[i];
-      logits[k] = s;
-      if (s > maxLogit) maxLogit = s;
-    }
-    // Subtract the max before exp() so large scores cannot overflow.
-    let total = 0;
-    for (let k = 0; k < logits.length; k++) {
-      logits[k] = Math.exp(logits[k] - maxLogit);
-      total += logits[k];
-    }
-    for (let k = 0; k < logits.length; k++) logits[k] /= total;
-    return logits;
+    let h = new Float64Array(this.nFeatures);
+    for (let i = 0; i < this.nFeatures; i++) h[i] = (features[i] - this.mean[i]) / this.scale[i];
+    this.layers.forEach((layer, n) => {
+      const last = n === this.layers.length - 1;
+      h = dense(h, layer.W, layer.b, !last);
+    });
+    return softmax(h);
   }
 
   // -> { letter, confidence (0..1) }
